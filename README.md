@@ -24,7 +24,7 @@ Use Windows 10 or 11 with an OpenGL-capable graphics driver.
 ## Get started
 
 1. Search by name or task, such as `csv`, `time zone`, `diff` or `color`. Select a card, or press **Enter** on a search to open the first match. The star saves a favorite.
-2. Choose **Sample** to load and run an example, or type, paste, open or drop one file. For comparisons, fill both input tabs. Choose options and press **Run**. Reference tools can show all entries with a blank filter.
+2. Choose **Sample** to load and run an example, or type, paste, open or drop one file. Dropping a file on the library or opening it from Hub lets you choose a tool before the file is read. For comparisons, fill both input tabs. Choose options and press **Run**. Reference tools can show all entries with a blank filter.
 3. **Send…** passes text up to 128 KiB or supported file bytes directly to another tool without touching the clipboard. For example, send CSV-to-JSON output to JSON studio and switch to Tree. **Copy** sends the full text result to the Windows clipboard. **Save** writes a new file without overwriting anything. **Use as input** replaces the selected input after confirmation. A previous result stays marked until you rerun.
 4. Return to the library to see **In use** workspaces. **Clear** resets one tool; the trash button in the library clears all workspaces. Closing discards session contents.
 
@@ -61,6 +61,25 @@ Use Windows 10 or 11 with an OpenGL-capable graphics driver.
 - Text results are bounded at **24 MiB** and paged in the viewer. Copy and Save use the full result. Large reports, nesting, tables and patterns have additional limits. One background operation runs at a time. Cancellation is cooperative; an individual library call can finish before cancellation takes effect.
 - JSON rejects duplicate object keys and numbers that would lose precision in its 64-bit representation. YAML and TOML formatting rewrites values, not comments. YAML anchors, aliases and tags are unsupported. XML conversion is for simple, non-namespaced elements with `@attributes`, `#text` and adjacent repeated siblings. XML text and CSV cells become strings; missing and null JSON fields export as blank CSV cells. SQL formatting is not validation.
 - Regex syntax follows the Rust `regex` crate, not JavaScript or PCRE. Character display depends on installed fonts. Calculations generally use floating-point arithmetic. Time zones use bundled IANA data; weekday calculations exclude weekends but not holidays. Cron uses five fields in UTC and searches about ten years ahead. Generated IDs are for records, not credentials.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
+From Hub or a shortcut, `DevTools.exe --handoff "C:\Example\input"` routes local
+paths through the same import flow at startup. Use supported input types only.
 
 ## Build from source
 

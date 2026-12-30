@@ -150,14 +150,14 @@ pub(super) fn show(
                 }
             }
             let height = (available - (ui.cursor().top() - start) - 4.).max(214.);
-            if tool.input == Input::None {
-                output(ui, t, tool, desk, height, &mut action);
-            } else {
-                ui.columns(2, |cols| {
-                    input(&mut cols[0], t, tool, desk, height, &mut action);
-                    output(&mut cols[1], t, tool, desk, height, &mut action);
-                });
-            }
+            let count = if tool.input == Input::None { 1 } else { 2 };
+            let frame = |_| pulse_ui::card(t).inner_margin(11);
+            pulse_ui::framed_row(ui, count, frame, |cols| {
+                if count == 2 {
+                    input(cols[0], t, tool, desk, height, &mut action);
+                }
+                output(cols[count - 1], t, tool, desk, height, &mut action);
+            });
         });
     action
 }
@@ -231,15 +231,12 @@ fn options(ui: &mut Ui, t: Palette, tool: &Tool, desk: &mut Desk) {
     }
 }
 
-fn pane(ui: &mut Ui, t: Palette, height: f32, content: impl FnOnce(&mut Ui, f32)) {
-    pulse_ui::card(t).inner_margin(11).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.set_min_height(height - 24.);
-        ui.spacing_mut().item_spacing = vec2(6., 6.);
-        ui.spacing_mut().interact_size.y = 30.;
-        ui.spacing_mut().button_padding = vec2(9., 4.);
-        content(ui, height - 94.);
-    });
+fn pane(ui: &mut Ui, height: f32, content: impl FnOnce(&mut Ui, f32)) {
+    ui.set_min_height(height - 24.);
+    ui.spacing_mut().item_spacing = vec2(6., 6.);
+    ui.spacing_mut().interact_size.y = 30.;
+    ui.spacing_mut().button_padding = vec2(9., 4.);
+    content(ui, height - 94.);
 }
 
 fn input(
@@ -250,7 +247,7 @@ fn input(
     height: f32,
     action: &mut Option<Action>,
 ) {
-    pane(ui, t, height, |ui, editor_height| {
+    pane(ui, height, |ui, editor_height| {
         let file_mode = tool.input == Input::TextOrFile;
         ui.horizontal(|ui| {
             if let Some((name, _)) = tool.pair {
@@ -385,7 +382,7 @@ fn output(
     height: f32,
     action: &mut Option<Action>,
 ) {
-    pane(ui, t, height, |ui, mut editor_height| {
+    pane(ui, height, |ui, mut editor_height| {
         let result = desk.output.as_deref();
         let show_toggle = match result.and_then(|o| o.preview.as_ref()) {
             Some(Preview::Json(_)) => Some(if desk.preview { "Text" } else { "Tree" }),
