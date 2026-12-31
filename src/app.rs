@@ -117,7 +117,11 @@ enum Prompt {
     Clear,
     ClearAll,
     Open(PathBuf, bool),
-    Choose { query: String, focus: bool },
+    Choose {
+        query: String,
+        focus: bool,
+        file: Option<PathBuf>,
+    },
     SendTo(&'static Tool),
     Exit,
 }
@@ -331,6 +335,13 @@ impl DevTools {
             _ if self.worker.job.is_some() => self
                 .shell
                 .notice("Wait for the operation to finish or choose Cancel."),
+            Action::Dropped(path) if self.current.is_none() => {
+                self.prompt = Some(Prompt::Choose {
+                    query: String::new(),
+                    focus: true,
+                    file: Some(path),
+                });
+            }
             Action::ClearAll => self.prompt = Some(Prompt::ClearAll),
             _ => {
                 let Some(tool) = self.current else {
@@ -346,6 +357,7 @@ impl DevTools {
                         self.prompt = Some(Prompt::Choose {
                             query: String::new(),
                             focus: true,
+                            file: None,
                         })
                     }
                     Action::Sample => {
@@ -476,8 +488,8 @@ impl DevTools {
         let Some(mut prompt) = self.prompt.take() else {
             return;
         };
-        if let Prompt::Choose { query, focus } = &mut prompt {
-            if !self.destination_picker(ctx, query, focus) {
+        if let Prompt::Choose { query, focus, file } = &mut prompt {
+            if !self.destination_picker(ctx, query, focus, file.as_deref()) {
                 self.prompt = Some(prompt);
             }
             return;

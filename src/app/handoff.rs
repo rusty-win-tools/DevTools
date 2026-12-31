@@ -31,29 +31,37 @@ impl DevTools {
         ctx: &Context,
         query: &mut String,
         focus: &mut bool,
+        file: Option<&std::path::Path>,
     ) -> bool {
-        let Some(source) = self.current else {
-            return true;
-        };
-        let Some(out) = self.desks[source.id].output.as_ref() else {
-            return true;
-        };
-        let mut chosen = None;
-        let t = self.shell.t;
-        let dismiss = pulse_ui::dialog(ctx, t, "Send to another tool", |ui| {
+        let (title, detail, result) = if let Some(path) = file {
+            ("Open file with a tool", path.display().to_string(), None)
+        } else {
+            let Some(source) = self.current else {
+                return true;
+            };
+            let Some(out) = self.desks[source.id].output.as_ref() else {
+                return true;
+            };
             let kind = if out.binary.is_some() {
                 "raw bytes"
             } else {
                 "text"
             };
-            ui.label(pulse_ui::small(
-                t,
+            (
+                "Send to another tool",
                 format!(
                     "{} · {} of {kind} · Stays in memory",
                     source.name,
                     pulse_ui::bytes(out.size() as u64)
                 ),
-            ));
+                Some((source, out)),
+            )
+        };
+        let mut chosen = None;
+        let t = self.shell.t;
+        let dismiss = pulse_ui::dialog(ctx, t, title, |ui| {
+            ui.add(Label::new(pulse_ui::small(t, &detail)).truncate())
+                .on_hover_text(detail);
             let previous = query.clone();
             let response = ui.add(
                 TextEdit::singleline(query)
@@ -77,13 +85,19 @@ impl DevTools {
             scroll.show(ui, |ui| {
                 let mut found = false;
                 for (group, tool) in tools::catalog() {
-                    if tool.id == source.id || !accepts(tool, out) || !tool.matches(group, query) {
+                    let compatible = match result {
+                        Some((source, out)) => tool.id != source.id && accepts(tool, out),
+                        None => matches!(tool.input, Input::Text | Input::TextOrFile),
+                    };
+                    if !compatible || !tool.matches(group, query) {
                         continue;
                     }
-                    let row = [
-                        (tool.name, 0.62, Align::Min),
-                        (NAV[group].1, 0.38, Align::Max),
-                    ];
+                    let kind = match (file, tool.input) {
+                        (Some(_), Input::TextOrFile) => "File · 16 MiB",
+                        (Some(_), _) => "UTF-8 · 128 KiB",
+                        (None, _) => NAV[group].1,
+                    };
+                    let row = [(tool.name, 0.62, Align::Min), (kind, 0.38, Align::Max)];
                     if pulse_ui::row(ui, t, &row, false, false).clicked() || (enter && !found) {
                         chosen = Some(tool);
                     }
@@ -96,7 +110,10 @@ impl DevTools {
             ui.button("Cancel").clicked() || chosen.is_some()
         });
         if let Some(target) = chosen {
-            if self
+            if let Some(path) = file {
+                self.handle(ctx, Action::Activate(target));
+                self.handle(ctx, Action::Dropped(path.to_owned()));
+            } else if self
                 .desks
                 .get(target.id)
                 .is_some_and(|desk| desk.request.file.is_some() || !desk.request.text.is_empty())
