@@ -22,11 +22,11 @@ public sealed partial class MainWindow
     private readonly TextBlock jobStatus = Caption("");
     private bool cancelRequested;
 
-    private StackPanel WorkbenchActions()
+    private Panel WorkbenchActions()
     {
         jobStatus.VerticalAlignment = VerticalAlignment.Center;
         cancelJob.Click += (_, _) => RequestCancellation();
-        return Toolbar(jobStatus, cancelJob, ActionButton("Find a tool", () => { GoTo(0); return Task.CompletedTask; }));
+        return RustyUi.Toolbar(jobStatus, cancelJob, ActionButton("Find a tool", () => { FindTool(); return Task.CompletedTask; }));
     }
 
     private void RequestCancellation()
@@ -140,22 +140,19 @@ public sealed partial class MainWindow
     private void InstallToolInputs()
     {
         RegisterToolDrop(Root);
-        AddAccelerator(VirtualKey.F, VirtualKeyModifiers.Control, () =>
-        {
-            GoTo(0);
-            findTool.Focus(FocusState.Keyboard);
-            findTool.SelectAll();
-        });
+        AddAccelerator(VirtualKey.F, VirtualKeyModifiers.Control, FindTool);
         AddAccelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () =>
         {
             if (cancelJob.Visibility == Visibility.Visible) RequestCancellation();
             else if (workbench.Visibility == Visibility.Visible) GoTo(0);
             else if (findTool.FocusState != FocusState.Unfocused) findTool.Text = "";
         });
-        AddAccelerator(VirtualKey.O, VirtualKeyModifiers.Control, async () => await GuardAsync(async () =>
-        {
-            if (!working && await OpenFileAsync() is string path) await ReviewToolInputAsync([path]);
-        }));
+        AddAccelerator(VirtualKey.O, VirtualKeyModifiers.Control, async () => await GuardAsync(OpenToolInputAsync));
+    }
+
+    private async Task OpenToolInputAsync()
+    {
+        if (!working && await OpenFileAsync() is string path) await ReviewToolInputAsync([path]);
     }
 
     private void RegisterToolDrop(UIElement target, Workspace? destination = null, bool second = false)
@@ -265,16 +262,17 @@ public sealed partial class MainWindow
             ? new[] { new Destination(t, false, raw) }
             : new[] { new Destination(t, false, raw), new Destination(t, true, false) }).ToArray();
         var query = new TextBox { PlaceholderText = "Find a destination…", MaxLength = 256, IsSpellCheckEnabled = false };
-        var list = new ListView { Height = 245 };
+        var list = new ListView { MaxHeight = 245, ItemContainerStyle = StyleFor("ResultItem") };
+        var empty = RustyUi.Empty("\uE721", "No matching inputs", "Try another tool name or clear the search.");
         AutomationProperties.SetName(query, "Find a destination");
         AutomationProperties.SetName(list, "Compatible tool inputs");
         var dialog = new ContentDialog
         {
-            XamlRoot = Root.XamlRoot, Title = title, PrimaryButtonText = "Use selection", CloseButtonText = "Cancel",
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = title, PrimaryButtonText = "Use selection", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             Content = new StackPanel { Spacing = 10, Children =
             {
-                new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, query, list
+                new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, query, list, empty
             }}
         };
         Destination[] matches = [];
@@ -285,6 +283,8 @@ public sealed partial class MainWindow
                 .Contains(term, StringComparison.OrdinalIgnoreCase))).ToArray();
             list.ItemsSource = matches.Select(d => d.Label).ToArray();
             list.SelectedIndex = matches.Length == 0 ? -1 : 0;
+            list.Visibility = ShowIf(matches.Length != 0);
+            empty.Visibility = ShowIf(matches.Length == 0);
             dialog.IsPrimaryButtonEnabled = matches.Length > 0;
         }
         query.TextChanged += (_, _) => Update();

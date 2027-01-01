@@ -35,6 +35,7 @@ public sealed partial class MainWindow
         public StackPanel? HeldEditor { get; set; }
         public TextBox? FirstEditor { get; set; }
         public TextBox? SecondEditor { get; set; }
+        public TextBox? ResultEditor { get; set; }
         public Button? Star { get; set; }
         public TextBlock State { get; } = Caption("");
         public InfoBar Problem { get; } = new() { Severity = InfoBarSeverity.Error, IsClosable = true };
@@ -42,7 +43,10 @@ public sealed partial class MainWindow
         public ContentControl Secondary { get; } = Slot();
         public ContentControl ResultSlot { get; } = Slot();
 
-        private static ContentControl Slot() => new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        private static ContentControl Slot() => new()
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
+        };
 
         public void MarkEdited()
         {
@@ -69,10 +73,15 @@ public sealed partial class MainWindow
 
     private static readonly JsonSerializerOptions ToolJson = new(JsonSerializerDefaults.Web);
     private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas");
-    private readonly TextBox findTool = new() { PlaceholderText = "Search by name or task, e.g. CSV, diff, time zone…", MaxLength = 256 };
-    private readonly ComboBox category = new() { Width = 172 };
+    private readonly TextBox findTool = new()
+    {
+        PlaceholderText = "Search tools or tasks (Ctrl+K)", MaxLength = 256,
+        IsSpellCheckEnabled = false, Padding = new(34, 5, 10, 6)
+    };
+    private readonly ComboBox category = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ToolLibrary library = new();
     private readonly TextBlock libraryStatus = Caption("Loading tools…");
+    private readonly Border noTools = new() { Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top };
     private readonly ScrollViewer workbench = new();
     private readonly Dictionary<string, Workspace> drafts = [];
     private Tool[] tools = [];
@@ -106,15 +115,30 @@ public sealed partial class MainWindow
         };
         library.OpenTool += id => Choose(tools.First(t => t.Id == id));
         library.FavoriteRequested += async id => await GuardAsync(() => ToggleFavoriteAsync(id));
+        var search = new Grid
+        {
+            Children =
+            {
+                findTool,
+                new FontIcon { Glyph = "\uE721", FontSize = 14, Margin = new(11, 0, 0, 0),
+                    IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left }
+            }
+        };
+        var open = ActionButton("Open file…", OpenToolInputAsync);
+        ToolTipService.SetToolTip(open, "Choose a local file, then a tool (Ctrl+O)");
+        var filters = RustyUi.Pair(search, Row(new Grid(), category, open), 620, 1.25);
         var browse = new Grid { RowSpacing = 12 };
         browse.RowDefinitions.Add(new() { Height = GridLength.Auto });
         browse.RowDefinitions.Add(new() { Height = GridLength.Auto });
         browse.RowDefinitions.Add(new());
-        browse.Children.Add(Row(new FontIcon { Glyph = "\uE721", FontSize = 18 }, findTool, category));
-        Grid.SetRow(libraryStatus, 1);
-        Grid.SetRow(library, 2);
-        browse.Children.Add(libraryStatus);
-        browse.Children.Add(library);
+        libraryStatus.TextWrapping = TextWrapping.Wrap;
+        var summary = Row(RustyUi.Badge("Offline"), libraryStatus, new Grid());
+        var results = new Grid { Children = { library, noTools } };
+        Grid.SetRow(summary, 1);
+        Grid.SetRow(results, 2);
+        browse.Children.Add(filters);
+        browse.Children.Add(summary);
+        browse.Children.Add(results);
         AddPage("Tool library", "\uE80F", browse, async () =>
         {
             await LoadToolsAsync();
@@ -128,18 +152,24 @@ public sealed partial class MainWindow
             workbench.Content = null;
             FilterTools();
         }));
+        workbench.SizeChanged += (_, _) =>
+        {
+            if (selectedTool != null && drafts.TryGetValue(selectedTool.Id, out var draft)) FitEditors(draft);
+        };
         AddPage("Workbench", "\uE943", workbench, async () =>
         {
             await LoadToolsAsync();
             selectedTool ??= tools.First();
             RenderWorkbench(Draft(selectedTool));
         }, WorkbenchActions());
-        AddAccelerator(VirtualKey.K, VirtualKeyModifiers.Control, () =>
-        {
-            GoTo(0);
-            findTool.Focus(FocusState.Keyboard);
-            findTool.SelectAll();
-        });
+        AddAccelerator(VirtualKey.K, VirtualKeyModifiers.Control, FindTool);
+    }
+
+    private void FindTool()
+    {
+        GoTo(0);
+        findTool.Focus(FocusState.Keyboard);
+        findTool.SelectAll();
     }
 
     private async Task LoadToolsAsync()
@@ -174,9 +204,27 @@ public sealed partial class MainWindow
             matches.Add(new(tool.Id, tool.Name, tool.Glyph, tool.Group, tool.Help, starred, active));
         }
         library.ShowResults(matches);
-        libraryStatus.Text = matches.Count == 0
-            ? "No tools here. Try another search or choose All tools."
-            : $"{matches.Count} of {tools.Length} tools  ·  Runs offline  ·  Drafts and results are discarded when you close the app";
+        libraryStatus.Text = $"{matches.Count:N0} of {tools.Length:N0} tools  ·  {drafts.Values.Count(d => d.Active):N0} in use  ·  Drafts and results are discarded on close.";
+        library.Visibility = ShowIf(matches.Count > 0);
+        noTools.Visibility = ShowIf(matches.Count == 0);
+        if (matches.Count != 0) return;
+        var message = (category.SelectedItem as string, terms.Length) switch
+        {
+            ("Favorites", 0) => RustyUi.Empty("\uE734", "No favorites yet", "Select the star on a tool to keep it here."),
+            ("In use", 0) => RustyUi.Empty("\uE943", "No active workspaces", "Edit an input, change an option or run a tool to return to it here."),
+            _ => RustyUi.Empty("\uE721", "No matching tools", "Try another search or broaden the category.")
+        };
+        noTools.Child = new StackPanel { Spacing = 10, Children =
+        {
+            message,
+            ActionButton("Show all tools", () =>
+            {
+                category.SelectedIndex = 0;
+                findTool.Text = "";
+                findTool.Focus(FocusState.Keyboard);
+                return Task.CompletedTask;
+            })
+        }};
     }
 
     private void Choose(Tool tool)
@@ -228,11 +276,14 @@ public sealed partial class MainWindow
         });
     }
 
-    private static StackPanel Toolbar(params UIElement[] items)
+    private void FitEditors(Workspace draft)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var item in items) row.Children.Add(item);
-        return row;
+        double height = Math.Clamp(workbench.ActualHeight * .48, 220, 820);
+        double inputHeight = draft.Tool.Input == "filter" ? 76
+            : draft.Tool.Second != null ? Math.Max(112, (height - 78) / 2) : height;
+        if (draft.FirstEditor != null) draft.FirstEditor.Height = inputHeight;
+        if (draft.SecondEditor != null) draft.SecondEditor.Height = inputHeight;
+        if (draft.ResultEditor != null) draft.ResultEditor.Height = height;
     }
 
     private void RenderWorkbench(Workspace draft)
@@ -243,6 +294,7 @@ public sealed partial class MainWindow
         {
             if (draft.Star != null) draft.Star.Content = favorites.Contains(id) ? "Unfavorite" : "Favorite";
             if (!ReferenceEquals(workbench.Content, draft.Body)) workbench.Content = draft.Body;
+            FitEditors(draft);
             if (!working) FocusInput(draft);
             return;
         }
@@ -251,8 +303,9 @@ public sealed partial class MainWindow
         state.VerticalAlignment = VerticalAlignment.Center;
         if (draft.Output == null) state.Text = "Ctrl+Enter to run";
         var content = new StackPanel { Spacing = 12, Padding = new(0, 0, 10, 12) };
-        var info = new StackPanel { Spacing = 4, Children = { Heading(tool.Name),
-            new TextBlock { Text = tool.Help, TextWrapping = TextWrapping.Wrap } } };
+        var help = Caption(tool.Help);
+        help.TextWrapping = TextWrapping.Wrap;
+        var info = new StackPanel { Spacing = 3, Children = { Heading(tool.Name), help } };
         var favorite = ActionButton(favorites.Contains(id) ? "Unfavorite" : "Favorite", () => ToggleFavoriteAsync(id));
         draft.Star = favorite;
         favorite.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control });
@@ -260,7 +313,7 @@ public sealed partial class MainWindow
         if (tool.Fields.Length != 0) content.Children.Add(OptionsGrid(draft, draft.MarkEdited));
         var run = ActionButton(verb, () => WorkAsync(() => RunToolAsync(draft)), true);
         run.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Enter, Modifiers = VirtualKeyModifiers.Control });
-        var sample = ActionButton("Sample", () => WorkAsync(() => LoadSampleAsync(draft)));
+        var sample = ActionButton("Run sample", () => WorkAsync(() => LoadSampleAsync(draft)));
         sample.Visibility = ShowIf(tool.Input != "none");
         var reset = ActionButton("Clear", () => WorkAsync(async () =>
         {
@@ -269,15 +322,12 @@ public sealed partial class MainWindow
             drafts.Remove(id);
             RenderWorkbench(Draft(tool));
         }));
-        content.Children.Add(Toolbar(run, sample, reset, state));
+        content.Children.Add(RustyUi.Toolbar(run, sample, reset, state));
         content.Children.Add(draft.Problem);
-        var panes = new Grid { ColumnSpacing = 12 };
-        panes.ColumnDefinitions.Add(new());
-        draft.ResultSlot.Content = OutputView(draft);
-        var output = Card(draft.ResultSlot);
+        var output = draft.ResultSlot;
+        output.Content = OutputView(draft);
         if (tool.Input != "none")
         {
-            panes.ColumnDefinitions.Add(new());
             var editors = new StackPanel { Spacing = 10 };
             draft.Primary.Content = InputPane(draft, false);
             editors.Children.Add(draft.Primary);
@@ -286,26 +336,27 @@ public sealed partial class MainWindow
                 draft.Secondary.Content = InputPane(draft, true);
                 editors.Children.Add(draft.Secondary);
             }
-            panes.Children.Add(Card(editors));
-            Grid.SetColumn(output, 1);
+            if (tool.Input == "filter")
+            {
+                content.Children.Add(Card(editors));
+                content.Children.Add(output);
+            }
+            else content.Children.Add(RustyUi.Pair(Card(editors), output, 710));
         }
-        panes.Children.Add(output);
-        content.Children.Add(panes);
+        else content.Children.Add(output);
         draft.Body = content;
         workbench.Content = content;
+        FitEditors(draft);
         if (!working) FocusInput(draft);
     }
 
     private Grid OptionsGrid(Workspace draft, Action edit)
     {
         var fields = draft.Tool.Fields;
-        int columns = Math.Min(3, fields.Length);
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
-        for (int i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new());
+        var controls = new List<FrameworkElement>();
         for (int i = 0; i < fields.Length; i++)
         {
             int index = i;
-            if (i % columns == 0) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var field = fields[i];
             Control control;
             if (field.Choices != null)
@@ -337,11 +388,9 @@ public sealed partial class MainWindow
             }
             control.VerticalAlignment = VerticalAlignment.Bottom;
             AutomationProperties.SetName(control, field.Name);
-            Grid.SetColumn(control, i % columns);
-            Grid.SetRow(control, i / columns);
-            grid.Children.Add(control);
+            controls.Add(control);
         }
-        return grid;
+        return RustyUi.Tiles(controls, 190, fields.Length == 5 ? 3 : 4);
     }
 
     private StackPanel InputPane(Workspace draft, bool second)
@@ -356,10 +405,14 @@ public sealed partial class MainWindow
             await OpenToolFileAsync(draft, [path], second);
         }));
         AutomationProperties.SetName(open, $"Open file for {title}");
-        body.Children.Add(Row(Label(title), new Grid(), open));
+        var bytes = RustyUi.Cell("", numeric: true, muted: true);
+        body.Children.Add(Row(Label(title), bytes, open));
         if (!second && draft.Attachment != null)
         {
-            body.Children.Add(new TextBlock { Text = draft.Attachment, TextWrapping = TextWrapping.Wrap });
+            body.Children.Add(RustyUi.Inset(new TextBlock
+            {
+                Text = draft.Attachment, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true
+            }));
             body.Children.Add(Caption("Raw bytes in memory · typed text on hold"));
             body.Children.Add(ActionButton("Detach file", () => WorkAsync(async () =>
             {
@@ -368,6 +421,7 @@ public sealed partial class MainWindow
                 draft.MarkEdited();
                 draft.Primary.Content = draft.HeldEditor ?? InputPane(draft, false);
                 draft.HeldEditor = null;
+                FitEditors(draft);
                 FocusInput(draft);
             })));
             return body;
@@ -376,15 +430,14 @@ public sealed partial class MainWindow
         {
             AcceptsReturn = true, Text = second ? draft.Second : draft.Text,
             TextWrapping = TextWrapping.Wrap, FontFamily = CodeFont, IsSpellCheckEnabled = false,
-            IsTextPredictionEnabled = false, Height = tool.Second == null ? 290 : 124,
+            IsTextPredictionEnabled = false,
             PlaceholderText = tool.Input == "filter" ? "Leave blank to list all entries." : "Type, paste or open a local file…"
         };
         AutomationProperties.SetName(input, title);
         if (second) draft.SecondEditor = input; else draft.FirstEditor = input;
         input.GotFocus += (_, _) => draft.SecondFocused = second;
         LimitEditor(input, 128 * 1024);
-        var bytes = Caption("");
-        void UpdateSize() => bytes.Text = $"{Encoding.UTF8.GetByteCount(second ? draft.Second : draft.Text):N0} bytes  ·  128 KiB text" + (tool.Input == "file" ? "  ·  16 MiB file" : "");
+        void UpdateSize() => bytes.Text = $"{Encoding.UTF8.GetByteCount(second ? draft.Second : draft.Text):N0} bytes";
         UpdateSize();
         // Keep exact original line endings until the user actually changes the WinUI buffer.
         string displayed = input.Text;
@@ -397,25 +450,26 @@ public sealed partial class MainWindow
             draft.MarkEdited();
         };
         body.Children.Add(input);
-        body.Children.Add(bytes);
+        var limits = Caption(tool.Input == "file" ? "UTF-8 text up to 128 KiB  ·  Raw file up to 16 MiB" : "UTF-8 text up to 128 KiB");
+        limits.TextWrapping = TextWrapping.Wrap;
+        body.Children.Add(limits);
         return body;
     }
 
-    private StackPanel OutputView(Workspace draft)
+    private Border OutputView(Workspace draft)
     {
-        var content = new StackPanel { Spacing = 10 };
         if (draft.Output is not Result result)
         {
-            content.Children.Add(Heading("Result"));
-            content.Children.Add(Caption(draft.Tool.Input switch
+            return RustyUi.Empty("\uE8A5", "No result yet", draft.Tool.Input switch
             {
-                "none" => "Adjust the options, then generate a result.",
-                "filter" => "Choose Find with an empty filter to see all entries.",
-                _ when draft.Tool.Second != null => "Fill both inputs or try Sample.",
-                _ => "Run the tool to see the result here."
-            }));
-            return content;
+                "none" => "Choose the options above, then select Generate.",
+                "filter" => "Choose Find with an empty filter to list all entries.",
+                "file" => "Attach a file or enter text, then select Run.",
+                _ when draft.Tool.Second != null => "Fill both inputs or select Run sample to try an example.",
+                _ => "Enter text or drop a file, then select Run. To try an example, select Run sample."
+            });
         }
+        var content = new StackPanel { Spacing = 10 };
         string id = draft.Tool.Id;
         var copy = ActionButton("Copy", () => WorkAsync(async () =>
         {
@@ -428,45 +482,45 @@ public sealed partial class MainWindow
         }));
         copy.Visibility = ShowIf(result.Copy);
         if (result.Copy) copy.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.C, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift });
-        content.Children.Add(Row(Label(result.Binary ? "Binary result" : "Result"), new Grid(), copy));
-        content.Children.Add(Caption($"{result.Bytes:N0} bytes  ·  {result.Ms:N0} ms  ·  {result.Extension.ToUpperInvariant()}"));
+        var details = RustyUi.Cell($"{result.Extension.ToUpperInvariant()}  ·  {result.Bytes:N0} bytes", numeric: true, muted: true);
+        content.Children.Add(Row(Label(result.Binary ? "Binary result" : "Result"), details, copy));
         var source = new StackPanel { Spacing = 10 };
         AddVisualPreview(content, result, id, source);
         content.Children.Add(source);
         var viewer = new TextBox
         {
             AcceptsReturn = true, Text = result.Page.Text.Replace('\0', '␀'), IsReadOnly = true,
-            IsSpellCheckEnabled = false, TextWrapping = TextWrapping.Wrap, Height = 246, FontFamily = CodeFont,
+            IsSpellCheckEnabled = false, TextWrapping = TextWrapping.Wrap, FontFamily = CodeFont,
             PlaceholderText = "The result is empty."
         };
+        draft.ResultEditor = viewer;
+        FitEditors(draft);
         AutomationProperties.SetName(viewer, "Result text");
         source.Children.Add(viewer);
         if (result.Page.Pages > 1)
         {
             ResultPage current = result.Page;
             var position = Caption("");
+            position.HorizontalAlignment = HorizontalAlignment.Center;
             position.VerticalAlignment = VerticalAlignment.Center;
-            var nav = Toolbar();
+            var previous = IconButton("\uE76B", "Previous result page");
+            var next = IconButton("\uE76C", "Next result page");
             void ShowPage()
             {
-                position.Text = $"{current.Index + 1:N0} / {current.Pages:N0}";
+                position.Text = $"Page {current.Index + 1:N0} of {current.Pages:N0}";
                 viewer.Text = current.Text.Replace('\0', '␀');
-                nav.Children.Clear();
-                foreach (int step in new[] { -1, 1 })
-                {
-                    int index = current.Index + step;
-                    var next = ActionButton(step < 0 ? "Previous" : "Next", () => WorkAsync(async () =>
-                    {
-                        current = (await CallAsync(new { op = "page", id, index })).Deserialize<ResultPage>(ToolJson) ?? current;
-                        ShowPage();
-                    }));
-                    next.IsEnabled = index >= 0 && index < current.Pages;
-                    nav.Children.Add(next);
-                }
-                nav.Children.Add(position);
+                previous.IsEnabled = current.Index > 0;
+                next.IsEnabled = current.Index + 1 < current.Pages;
             }
+            Task MoveAsync(int index) => GuardAsync(() => WorkAsync(async () =>
+            {
+                current = (await CallAsync(new { op = "page", id, index })).Deserialize<ResultPage>(ToolJson) ?? current;
+                ShowPage();
+            }));
+            previous.Click += async (_, _) => await MoveAsync(current.Index - 1);
+            next.Click += async (_, _) => await MoveAsync(current.Index + 1);
             ShowPage();
-            source.Children.Add(nav);
+            source.Children.Add(Row(previous, position, next));
         }
         var fileName = new TextBox { Text = draft.ExportName, MaxLength = 100 };
         fileName.TextChanging += (_, _) => draft.ExportName = fileName.Text;
@@ -483,9 +537,8 @@ public sealed partial class MainWindow
         content.Children.Add(Row(Caption("Name"), fileName, Caption("." + result.Extension)));
         var save = ActionButton("Save new in…", () => WorkAsync(() => ExportAsync(false)));
         save.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.S, Modifiers = VirtualKeyModifiers.Control });
-        var exports = Toolbar(save);
-        if (result.Png) exports.Children.Add(ActionButton("Save PNG in…", () => WorkAsync(() => ExportAsync(true))));
-        content.Children.Add(exports);
+        var actions = new List<UIElement> { save };
+        if (result.Png) actions.Add(ActionButton("Save PNG in…", () => WorkAsync(() => ExportAsync(true))));
         var destinations = tools.Where(t => result.Binary
             ? t.Input == "file" && result.Bytes <= 16 * 1024 * 1024
             : result.Copy && t.Input != "none" && result.Bytes <= (t.Input == "filter" ? 256 : 128 * 1024)).ToArray();
@@ -500,8 +553,10 @@ public sealed partial class MainWindow
                 if (choice != null) await SendAsync(draft, choice.Tool, choice.Second);
             }));
             send.Visibility = ShowIf(destinations.Any(t => t.Id != id));
-            content.Children.Add(Toolbar(reuse, send));
+            actions.Add(reuse);
+            actions.Add(send);
         }
-        return content;
+        content.Children.Add(RustyUi.Toolbar([.. actions]));
+        return Card(content);
     }
 }

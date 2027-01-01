@@ -71,6 +71,6 @@ public sealed partial class ToolLibrary : UserControl
         double available = Cards.ActualWidth - 14;
         int columns = Math.Max(1, (int)(available / (290 * scale)));
         panel.ItemWidth = Math.Floor(available / columns);
-        panel.ItemHeight = Math.Ceiling(52 + 110 * scale);
+        panel.ItemHeight = Math.Ceiling(36 + 128 * scale);
     }
 }
