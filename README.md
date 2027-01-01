@@ -69,6 +69,13 @@ Use Windows 10 or 11 with an OpenGL-capable graphics driver.
 - JSON rejects duplicate object keys and numbers that would lose precision in its 64-bit representation. YAML and TOML formatting rewrites values, not comments. YAML anchors, aliases and tags are unsupported. XML conversion is for simple, non-namespaced elements with `@attributes`, `#text` and adjacent repeated siblings. XML text and CSV cells become strings; missing and null JSON fields export as blank CSV cells. SQL formatting is not validation.
 - Regex syntax follows the Rust `regex` crate, not JavaScript or PCRE. Character display depends on installed fonts. Calculations generally use floating-point arithmetic. Time zones use bundled IANA data; weekday calculations exclude weekends but not holidays. Cron uses five fields in UTC and searches about ten years ahead. Generated IDs are for records, not credentials.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
