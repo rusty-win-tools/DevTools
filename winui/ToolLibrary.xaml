@@ -10,7 +10,7 @@
               ScrollViewer.VerticalScrollBarVisibility="Auto">
         <GridView.ItemsPanel>
             <ItemsPanelTemplate>
-                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="290" ItemHeight="162" />
+                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="290" ItemHeight="164" />
             </ItemsPanelTemplate>
         </GridView.ItemsPanel>
         <GridView.ItemContainerStyle>
@@ -25,35 +25,36 @@
         </GridView.ItemContainerStyle>
         <GridView.ItemTemplate>
             <DataTemplate x:DataType="local:ToolCard">
-                <Grid Padding="14,12" RowDefinitions="Auto,*" RowSpacing="9" CornerRadius="12"
-                      BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                      AutomationProperties.Name="{x:Bind AccessibleName}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
-                        <Border CornerRadius="9" Width="38" Height="38"
-                                Background="{ThemeResource PreviewTint}">
-                            <TextBlock Text="{x:Bind Badge}" FontFamily="{x:Bind BadgeFont}"
-                                       FontSize="{x:Bind BadgeSize}" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource PreviewAccent}"
-                                       AutomationProperties.AccessibilityView="Raw" />
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                            <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource Caption}" />
-                        </StackPanel>
-                        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
-                                Width="32" Height="32" Padding="0" VerticalAlignment="Top"
-                                AutomationProperties.Name="{x:Bind FavoriteAction}"
-                                ToolTipService.ToolTip="{x:Bind FavoriteAction}" Click="FavoriteClick">
-                            <FontIcon Glyph="{x:Bind StarGlyph}" FontSize="16" />
-                        </Button>
+                <Border Style="{StaticResource Card}" Padding="14,12"
+                        AutomationProperties.Name="{x:Bind AccessibleName}">
+                    <Grid RowDefinitions="Auto,*" RowSpacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                            <Border CornerRadius="9" Width="38" Height="38"
+                                    Background="{ThemeResource PreviewTint}">
+                                <TextBlock Text="{x:Bind Badge}" FontFamily="{x:Bind BadgeFont}"
+                                           FontSize="{x:Bind BadgeSize}" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource PreviewAccent}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="SemiBold"
+                                           ToolTipService.ToolTip="{x:Bind Name}" TextWrapping="Wrap"
+                                           MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource Caption}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                                    Width="32" Height="32" Padding="0" VerticalAlignment="Top"
+                                    AutomationProperties.Name="{x:Bind FavoriteAction}"
+                                    ToolTipService.ToolTip="{x:Bind FavoriteAction}" Click="FavoriteClick">
+                                <FontIcon Glyph="{x:Bind StarGlyph}" FontSize="16" />
+                            </Button>
+                        </Grid>
+                        <TextBlock Grid.Row="1" Text="{x:Bind Help}" TextWrapping="Wrap" MaxLines="4"
+                                   Style="{StaticResource Caption}" VerticalAlignment="Top" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.ToolTip="{x:Bind Help}" />
                     </Grid>
-                    <TextBlock Grid.Row="1" Text="{x:Bind Help}" TextWrapping="Wrap" MaxLines="4"
-                               Style="{StaticResource Caption}" VerticalAlignment="Top"
-                               ToolTipService.ToolTip="{x:Bind Help}" />
-                </Grid>
+                </Border>
             </DataTemplate>
         </GridView.ItemTemplate>
     </GridView>
